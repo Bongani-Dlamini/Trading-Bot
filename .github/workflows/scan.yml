@@ -1,0 +1,61 @@
+name: Blue Code Reversal scan
+
+# Runs the bot as a scheduled one-shot scan on GitHub's servers, so alerts
+# reach your phone even when your laptop is off. Each run restores the alert
+# cooldown state from the repo, scans, fires Telegram/Gmail alerts, then saves
+# the cooldown state back so the next run doesn't re-spam the same setups.
+#
+# MINUTES NOTE:
+#   * PUBLIC repo  -> Actions minutes are unlimited & free. Keep the */30 cron.
+#   * PRIVATE repo -> only 2000 free min/month. A full scan is ~3-4 min, so
+#     change the cron below to "0 */2 * * *" (every 2 hours) to stay free.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"     # every 30 minutes (UTC). See MINUTES NOTE above.
+  workflow_dispatch: {}         # lets you trigger a run manually from the UI
+
+# Never let two scans run at once (they'd both touch the state file).
+concurrency:
+  group: bcr-scan
+  cancel-in-progress: false
+
+permissions:
+  contents: write               # needed to commit the cooldown state back
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run scan
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
+          EMAIL_SENDER:       ${{ secrets.EMAIL_SENDER }}
+          EMAIL_PASSWORD:     ${{ secrets.EMAIL_PASSWORD }}
+          EMAIL_RECEIVER:     ${{ secrets.EMAIL_RECEIVER }}
+          ACCOUNT_BALANCE:    ${{ secrets.ACCOUNT_BALANCE }}
+        run: python main.py --once --tfs H1,H4 --state alert_state.json
+
+      - name: Persist cooldown state
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add alert_state.json
+          # Only commit if the state actually changed (avoids empty commits).
+          if git diff --cached --quiet; then
+            echo "No state change to commit."
+          else
+            git commit -m "chore: update alert cooldown state [skip ci]"
+            git push
+          fi

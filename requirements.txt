@@ -1,0 +1,15 @@
+yfinance
+ccxt
+pandas
+numpy
+python-telegram-bot
+python-dotenv
+schedule
+scipy
+requests
+
+# pandas_ta is OPTIONAL. It depends on numba, which does not yet support
+# Python 3.14. The bot has a built-in SMA/LWMA fallback (see indicators.py)
+# and runs identically without it. If you are on Python 3.10-3.13 and want to
+# use pandas_ta, install it with:  pip install pandas_ta
+# pandas_ta
